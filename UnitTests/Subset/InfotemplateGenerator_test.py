@@ -768,5 +768,10 @@ def test_assetid_is_complex_type_with_subattribute_lines():
         assert ws.cell(row=asset_id_row, column=col).fill.start_color.rgb != light_blue, \
             "The Dtc parent row should not be light blue"
 
+    # Subattribute rows are grouped (Excel outline) under their parent attribute
+    assert ws.row_dimensions[asset_id_row].outlineLevel == 0
+    for sub_name in ('asset-id.identificator', 'asset-id.toegekendDoor'):
+        assert ws.row_dimensions[_row_of(sub_name)].outlineLevel == 1
+
     wb.close()
     output_path.unlink()

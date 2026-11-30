@@ -475,7 +475,7 @@ class InfotemplateGenerator(TemplateGeneratorBase):
             dv_verplicht.add(ws.cell(row=row, column=2))
     
     def _write_subattribute_rows(self, ws: Worksheet, row: int, type_uri: str, parent_display: str,
-                                 collector, light_green_fill, cls, visited: set[str]) -> int:
+                                 collector, light_green_fill, cls, visited: set[str], level: int = 1) -> int:
         """Write one extra line per subattribute of a complex (Dtc) or union (Dtu) type.
 
         This is additive to the existing attribute loop: the Dtc/Dtu attribute keeps
@@ -483,6 +483,10 @@ class InfotemplateGenerator(TemplateGeneratorBase):
         using a dotted display name (e.g. ``asset-id.identificator``). Nested
         Dtc/Dtu subattributes are expanded recursively; ``visited`` guards against
         cyclic type references.
+
+        Each subattribute row is added to an Excel outline group (``outlineLevel``)
+        so the parent attribute row shows a collapse/expand control. ``level``
+        increases with nesting depth so nested groups nest correctly.
         """
         if type_uri in visited:
             return row
@@ -531,11 +535,14 @@ class InfotemplateGenerator(TemplateGeneratorBase):
             for col in range(1, 7):
                 ws.cell(row, col).fill = light_blue_fill
 
+            # Group this subattribute under its parent attribute (Excel outline)
+            ws.row_dimensions[row].outlineLevel = level
+
             row += 1
 
             if self._is_complex_or_union_type(sub_type, collector=collector):
                 row = self._write_subattribute_rows(
-                    ws, row, sub_type, display_name, collector, light_green_fill, cls, visited)
+                    ws, row, sub_type, display_name, collector, light_green_fill, cls, visited, level + 1)
 
         return row
 
