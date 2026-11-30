@@ -540,7 +540,9 @@ class InfotemplateGenerator(TemplateGeneratorBase):
                 ws.cell(row, col).fill = light_blue_fill
 
             # Group this subattribute under its parent attribute (Excel outline)
+            # and hide it by default so the group starts collapsed.
             ws.row_dimensions[row].outlineLevel = level
+            ws.row_dimensions[row].hidden = True
 
             row += 1
 

@@ -775,6 +775,8 @@ def test_assetid_is_complex_type_with_subattribute_lines():
     assert ws.row_dimensions[asset_id_row].collapsed is True
     for sub_name in ('asset-id.identificator', 'asset-id.toegekendDoor'):
         assert ws.row_dimensions[_row_of(sub_name)].outlineLevel == 1
+        # ... and hidden by default so the group is collapsed
+        assert ws.row_dimensions[_row_of(sub_name)].hidden is True
 
     wb.close()
     output_path.unlink()
