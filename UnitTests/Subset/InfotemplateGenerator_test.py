@@ -112,12 +112,15 @@ def test_infotemplate_generator_specific_content():
     
     # Check attributes
     attrs = []
-    for row in ws.iter_rows(min_row=17, max_row=18, min_col=1, max_col=5, values_only=True):
-        if row[0]:
+    for row in ws.iter_rows(min_row=17, max_row=22, min_col=1, max_col=5, values_only=True):
+        if row[0] and row[0] not in ['Attribuutnaam', 'EIGENSCHAPPEN']:
             attrs.append((row[0], row[1], row[4]))
     
+    # Dtc (asset-id -> DtcIdentificator) keeps its line and adds one line per subattribute
     expected_attrs = [
         ('asset-id', 'ja', 'DtcIdentificator'),
+        ('asset-id.identificator', 'ja', 'string'),
+        ('asset-id.toegekendDoor', 'ja', 'string'),
         ('type URI', 'ja', 'anyURI')
     ]
     assert attrs == expected_attrs
@@ -126,7 +129,7 @@ def test_infotemplate_generator_specific_content():
     ws = wb['Funderingsmassief']
     
     attrs = []
-    for row in ws.iter_rows(min_row=17, max_row=32, min_col=1, max_col=5, values_only=True):
+    for row in ws.iter_rows(min_row=17, max_row=ws.max_row, min_col=1, max_col=5, values_only=True):
         if row[0] and row[0] not in ['Attribuutnaam', 'EIGENSCHAPPEN']:
             attrs.append((row[0], row[1], row[4]))
     
@@ -134,6 +137,9 @@ def test_infotemplate_generator_specific_content():
         # Generic attributes first (alphabetically)
         ('AIM-toestand', 'ja', 'KlAIMToestand'),
         ('asset-id', 'ja', 'DtcIdentificator'),
+        # Dtc subattributes (one line per subattribute of DtcIdentificator)
+        ('asset-id.identificator', 'ja', 'string'),
+        ('asset-id.toegekendDoor', 'ja', 'string'),
         ('bestekpostnummer', 'ja', 'string'),
         ('datum oprichting object', 'ja', 'date'),
         ('is actief', 'ja', 'boolean'),
@@ -144,6 +150,12 @@ def test_infotemplate_generator_specific_content():
         # Non-generic attributes (alphabetically)
         ('aanzetpeil', 'ja', 'KwantWrdInMeterTAW'),
         ('afmeting grondvlak', 'ja', 'DtuAfmetingGrondvlak'),
+        # Dtu subattributes (nested Dtc subattributes expanded recursively)
+        ('afmeting grondvlak.rechthoekig', 'nee', 'DtcAfmetingBxlInCm'),
+        ('afmeting grondvlak.rechthoekig.breedte', 'ja', 'KwantWrdInCentimeter'),
+        ('afmeting grondvlak.rechthoekig.lengte', 'ja', 'KwantWrdInCentimeter'),
+        ('afmeting grondvlak.rond', 'nee', 'DtcAfmetingDiameterInCm'),
+        ('afmeting grondvlak.rond.diameter', 'ja', 'KwantWrdInCentimeter'),
         ('funderingshoogte', 'ja', 'KwantWrdInCentimeter'),
         ('is permanent', 'ja', 'boolean'),
         ('is prefab', 'ja', 'boolean'),
@@ -692,6 +704,69 @@ async def test_infotemplate_generator_async():
     
     expected_sheets = {'Verkeersbordopstelling', 'Funderingsmassief', 'Pictogram', 'Verkeersbordsteun'}
     assert set(sheet_names) == expected_sheets
-    
+
+    wb.close()
+    output_path.unlink()
+
+
+def test_assetid_is_complex_type_with_subattribute_lines():
+    """Test that asset-id (DtcIdentificator) is detected as a complex (Dtc) type and gets
+    one line per subattribute (identificator, toegekendDoor) in the info excel."""
+    subset_path = current_dir / 'simpele_vergelijkings_subset.db'
+    output_path = current_dir / 'test_assetid_complex_output.xlsx'
+
+    generator = InfotemplateGenerator()
+    generator.generate_infotemplate_from_subset(
+        subset_path=subset_path,
+        template_file_path=output_path,
+        model_directory=model_directory_path
+    )
+
+    collector = generator.collector
+    asset_id_type = 'https://wegenenverkeer.data.vlaanderen.be/ns/implementatieelement#DtcIdentificator'
+
+    # The asset-id attribute is a complex (Dtc) datatype, identified via the TypeLinkTabel
+    assert generator._is_complex_or_union_type(asset_id_type, collector=collector) is True
+    assert generator._get_type_link_table(asset_id_type, collector=collector) == 'OSLODatatypeComplex'
+
+    # DtcIdentificator has exactly two subattributes: identificator and toegekendDoor
+    sub_names = [s[0] for s in generator._get_subattributes_for_type(asset_id_type, collector=collector)]
+    assert sub_names == ['identificator', 'toegekendDoor']
+
+    wb = openpyxl.load_workbook(output_path)
+    ws = wb['Funderingsmassief']
+
+    # Collect attribute rows (column A name, column E format)
+    attr_rows = []
+    for row in ws.iter_rows(min_row=1, max_row=ws.max_row, min_col=1, max_col=5, values_only=True):
+        if row[0] and row[0] not in ['Attribuutnaam', 'EIGENSCHAPPEN']:
+            attr_rows.append((row[0], row[4]))
+
+    # The asset-id line is kept ...
+    assert ('asset-id', 'DtcIdentificator') in attr_rows
+    # ... and each subattribute gets its own line right after it
+    asset_id_index = attr_rows.index(('asset-id', 'DtcIdentificator'))
+    assert attr_rows[asset_id_index + 1] == ('asset-id.identificator', 'string')
+    assert attr_rows[asset_id_index + 2] == ('asset-id.toegekendDoor', 'string')
+
+    # Subattribute rows have a light blue background; the Dtc parent row does not
+    light_blue = '00CFE2F3'
+
+    def _row_of(name):
+        return next(
+            idx for idx, row in enumerate(
+                ws.iter_rows(min_row=1, max_row=ws.max_row, min_col=1, max_col=1, values_only=True), 1)
+            if row[0] == name)
+
+    asset_id_row = _row_of('asset-id')
+    for sub_name in ('asset-id.identificator', 'asset-id.toegekendDoor'):
+        sub_row = _row_of(sub_name)
+        for col in range(1, 7):
+            assert ws.cell(row=sub_row, column=col).fill.start_color.rgb == light_blue, \
+                f"Subattribute row {sub_row} col {col} should be light blue"
+    for col in range(1, 7):
+        assert ws.cell(row=asset_id_row, column=col).fill.start_color.rgb != light_blue, \
+            "The Dtc parent row should not be light blue"
+
     wb.close()
     output_path.unlink()

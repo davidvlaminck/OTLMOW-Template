@@ -40,6 +40,15 @@ class InfotemplateGenerator(TemplateGeneratorBase):
     
     # Lighter green color for generic attributes
     LIGHT_GREEN_COLOR = "C8F7C8"
+
+    # Light blue color for Dtc/Dtu subattribute rows
+    LIGHT_BLUE_COLOR = "CFE2F3"
+
+    # TypeLinkTabel item_tabel values that identify a complex (Dtc) or union (Dtu) type.
+    # These mirror how the modelbuilder detects Dtc/Dtu via the type links
+    # (see DatatypeBuilderFunctions.get_type_link_from_type_uri / get_non_single_field_from_type_uri).
+    COMPLEX_TYPE_TABLE = "OSLODatatypeComplex"
+    UNION_TYPE_TABLE = "OSLODatatypeUnion"
     
     @staticmethod
     def _is_trusted_codelist_uri(uri: str) -> bool:
@@ -60,6 +69,9 @@ class InfotemplateGenerator(TemplateGeneratorBase):
     
     def __init__(self):
         super().__init__()
+        # Caches populated while generating a single template. Keyed by type URI.
+        self._type_link_cache: dict[str, str | None] = {}
+        self._subattribute_cache: dict[str, list[tuple]] = {}
 
     @staticmethod
     def _reverse_direction(richting: str) -> str:
@@ -272,10 +284,103 @@ class InfotemplateGenerator(TemplateGeneratorBase):
         if row and row[0]:
             return row[0]
         return None
+
+    def _get_type_link_table(self, type_uri: str, collector=None) -> str | None:
+        """Return the TypeLinkTabel.item_tabel for a type URI (e.g. OSLODatatypeComplex).
+
+        This is the SQLite equivalent of the modelbuilder type detection: the
+        TypeLinkTabel tells us whether a type is a complex (Dtc), union (Dtu),
+        enumeration (Kl) or primitive datatype. Returns None when the type is
+        unknown or the table is unavailable.
+        """
+        collector = collector if collector is not None else getattr(self, 'collector', None)
+        if not type_uri:
+            return None
+        if type_uri in self._type_link_cache:
+            return self._type_link_cache[type_uri]
+
+        result: str | None = None
+        import sqlite3
+        try:
+            conn = sqlite3.connect(collector.path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='TypeLinkTabel'")
+            if cursor.fetchone():
+                cursor.execute("SELECT item_tabel FROM TypeLinkTabel WHERE item_uri = ?", (type_uri,))
+                row = cursor.fetchone()
+                if row:
+                    result = row[0]
+            conn.close()
+        except Exception:
+            result = None
+
+        self._type_link_cache[type_uri] = result
+        return result
+
+    def _is_complex_or_union_type(self, type_uri: str, collector=None) -> bool:
+        """Safely detect whether a type URI is a complex (Dtc) or union (Dtu) type.
+
+        Uses the TypeLinkTabel when available and falls back to the '#Dtc'/'#Dtu'
+        naming convention (as the modelbuilder does) when no type link exists.
+        """
+        if not type_uri:
+            return False
+        table = self._get_type_link_table(type_uri, collector=collector)
+        if table is not None:
+            return table in (self.COMPLEX_TYPE_TABLE, self.UNION_TYPE_TABLE)
+        return '#Dtc' in type_uri or '#Dtu' in type_uri
+
+    def _get_subattributes_for_type(self, type_uri: str, collector=None) -> list[tuple]:
+        """Get the subattributes of a complex (Dtc) or union (Dtu) type.
+
+        Returns a list of tuples: (name, kardinaliteit_min, kardinaliteit_max, type, uri, definitie)
+        sourced from OSLODatatypeComplexAttributen or OSLODatatypeUnionAttributen.
+        Returns an empty list for non-complex/union or unknown types.
+        """
+        collector = collector if collector is not None else getattr(self, 'collector', None)
+        if not type_uri:
+            return []
+        if type_uri in self._subattribute_cache:
+            return self._subattribute_cache[type_uri]
+
+        table = self._get_type_link_table(type_uri, collector=collector)
+        if table == self.COMPLEX_TYPE_TABLE:
+            attr_table = 'OSLODatatypeComplexAttributen'
+        elif table == self.UNION_TYPE_TABLE:
+            attr_table = 'OSLODatatypeUnionAttributen'
+        elif table is None and '#Dtc' in type_uri:
+            attr_table = 'OSLODatatypeComplexAttributen'
+        elif table is None and '#Dtu' in type_uri:
+            attr_table = 'OSLODatatypeUnionAttributen'
+        else:
+            self._subattribute_cache[type_uri] = []
+            return []
+
+        result: list[tuple] = []
+        import sqlite3
+        try:
+            conn = sqlite3.connect(collector.path)
+            cursor = conn.cursor()
+            try:
+                cursor.execute(
+                    f"SELECT name, kardinaliteit_min, kardinaliteit_max, type, uri, definition_nl "
+                    f"FROM {attr_table} WHERE class_uri = ?", (type_uri,))
+                result = [(r[0], r[1], r[2], r[3], r[4], r[5]) for r in cursor.fetchall()]
+            except sqlite3.OperationalError:
+                cursor.execute(
+                    f"SELECT name, kardinaliteit_min, kardinaliteit_max, type, uri "
+                    f"FROM {attr_table} WHERE class_uri = ?", (type_uri,))
+                result = [(r[0], r[1], r[2], r[3], r[4], None) for r in cursor.fetchall()]
+            conn.close()
+        except Exception:
+            result = []
+
+        self._subattribute_cache[type_uri] = result
+        return result
     
     def _apply_template_layout(self, ws: Worksheet, attribute_count: int, attr_header_row: int, rel_start_row: int, rel_end_row: int, eigenschappen_row: int):
         """Apply standard layout formatting to worksheet."""
-        ws.column_dimensions["A"].width = 20
+        ws.column_dimensions["A"].width = 40
         ws.column_dimensions["B"].width = 12
         ws.column_dimensions["C"].width = 17
         ws.column_dimensions["D"].width = 90
@@ -369,6 +474,71 @@ class InfotemplateGenerator(TemplateGeneratorBase):
         for row in range(rel_start_row, rel_end_row + 1):
             dv_verplicht.add(ws.cell(row=row, column=2))
     
+    def _write_subattribute_rows(self, ws: Worksheet, row: int, type_uri: str, parent_display: str,
+                                 collector, light_green_fill, cls, visited: set[str]) -> int:
+        """Write one extra line per subattribute of a complex (Dtc) or union (Dtu) type.
+
+        This is additive to the existing attribute loop: the Dtc/Dtu attribute keeps
+        its own line and each of its subattributes gets an additional line below it,
+        using a dotted display name (e.g. ``asset-id.identificator``). Nested
+        Dtc/Dtu subattributes are expanded recursively; ``visited`` guards against
+        cyclic type references.
+        """
+        if type_uri in visited:
+            return row
+        visited = visited | {type_uri}
+
+        light_blue_fill = PatternFill(
+            fill_type="solid",
+            start_color=self.LIGHT_BLUE_COLOR,
+            end_color=self.LIGHT_BLUE_COLOR
+        )
+
+        for sub in self._get_subattributes_for_type(type_uri, collector=collector):
+            sub_name, sub_kard_min, sub_kard_max, sub_type, sub_uri, sub_def = sub
+            display_name = f"{parent_display}.{sub_name}"
+
+            ws.cell(row, 1, display_name)
+
+            if sub_uri == 'https://wegenenverkeer.data.vlaanderen.be/ns/implementatieelement#AIMObject.notitie':
+                ws.cell(row, 2, "nee")
+            elif sub_kard_min == "1":
+                ws.cell(row, 2, "ja")
+            else:
+                ws.cell(row, 2, "nee")
+
+            # Write definition to "Wat?" column (D)
+            ws.cell(row, 4, self._escape_formula(sub_def) if sub_def is not None else "")
+
+            # Default 'aannemer' in "Wie levert aan?" column (C)
+            ws.cell(row, 3, 'aannemer')
+
+            # Handle datatype in Formaat/Opmaak/naamconventie (col E)
+            sub_datatype_clean = ''
+            cell_e = None
+            if sub_type:
+                sub_datatype_clean = sub_type.split("#")[-1]
+                cell_e = ws.cell(row, 5, sub_datatype_clean)
+
+            # Keuzelijst/codelist: add clickable hyperlink
+            if sub_datatype_clean.startswith('Kl'):
+                codelist_uri = self._get_codelist_uri_for_type(sub_type, collector=collector)
+                if codelist_uri and self._is_trusted_codelist_uri(codelist_uri):
+                    cell_e.value = sub_datatype_clean
+                    cell_e.hyperlink = codelist_uri
+
+            # Subattributes get a light blue background
+            for col in range(1, 7):
+                ws.cell(row, col).fill = light_blue_fill
+
+            row += 1
+
+            if self._is_complex_or_union_type(sub_type, collector=collector):
+                row = self._write_subattribute_rows(
+                    ws, row, sub_type, display_name, collector, light_green_fill, cls, visited)
+
+        return row
+
     def _create_worksheet_for_class(self, wb: Workbook, cls: OSLOClass, relation_dict, collector) -> Worksheet:
         """Create a worksheet for a single class."""
         object_name = cls.name
@@ -525,6 +695,11 @@ class InfotemplateGenerator(TemplateGeneratorBase):
 
             current_row += 1
 
+            # Dtc/Dtu attributes keep their own line and get one extra line per subattribute.
+            if self._is_complex_or_union_type(datatype, collector=collector):
+                current_row = self._write_subattribute_rows(
+                    ws, current_row, datatype, attribuut, collector, light_green_fill, cls, visited=set())
+
         attribute_count = current_row - attribuut_start
         
         self._apply_template_layout(ws, attribute_count, attr_header_row, rel_start_row, rel_end_row, eigenschappen_row)
@@ -544,6 +719,8 @@ class InfotemplateGenerator(TemplateGeneratorBase):
         """
         collector = self._load_collector_from_subset_path(subset_path)
         self.collector = collector
+        self._type_link_cache.clear()
+        self._subattribute_cache.clear()
         relation_dict = self._build_relation_dict(collector)
         
         concrete_classes = self._filter_concrete_classes_from(collector.classes)
@@ -579,6 +756,8 @@ class InfotemplateGenerator(TemplateGeneratorBase):
         """Async version of generate_infotemplate_from_subset."""
         collector = await self._load_collector_async(subset_path)
         self.collector = collector
+        self._type_link_cache.clear()
+        self._subattribute_cache.clear()
         await asyncio.sleep(0)
         relation_dict = self._build_relation_dict(collector)
         await asyncio.sleep(0)
