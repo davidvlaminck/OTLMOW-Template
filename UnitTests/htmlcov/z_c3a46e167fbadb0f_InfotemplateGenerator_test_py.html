@@ -54,8 +54,8 @@
             </div>
         </aside>
         <h2>
-            <span class="text">389 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">389<span class="text"> run</span></button>
+            <span class="text">390 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">390<span class="text"> run</span></button>
             <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">0<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_c3a46e167fbadb0f_SubsetTemplateCreator_attribute_info_test_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-11-30 19:30 +0000
+            created at 2026-11-30 19:35 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -857,9 +857,11 @@
     <p class="run"><span class="n"><a id="t775" href="#t775">775</a></span><span class="t">    <span class="key">assert</span> <span class="nam">ws</span><span class="op">.</span><span class="nam">row_dimensions</span><span class="op">[</span><span class="nam">asset_id_row</span><span class="op">]</span><span class="op">.</span><span class="nam">collapsed</span> <span class="key">is</span> <span class="key">True</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t776" href="#t776">776</a></span><span class="t">    <span class="key">for</span> <span class="nam">sub_name</span> <span class="key">in</span> <span class="op">(</span><span class="str">&#x27;asset-id.identificator&#x27;</span><span class="op">,</span> <span class="str">&#x27;asset-id.toegekendDoor&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t777" href="#t777">777</a></span><span class="t">        <span class="key">assert</span> <span class="nam">ws</span><span class="op">.</span><span class="nam">row_dimensions</span><span class="op">[</span><span class="nam">_row_of</span><span class="op">(</span><span class="nam">sub_name</span><span class="op">)</span><span class="op">]</span><span class="op">.</span><span class="nam">outlineLevel</span> <span class="op">==</span> <span class="num">1</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t778" href="#t778">778</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t779" href="#t779">779</a></span><span class="t">    <span class="nam">wb</span><span class="op">.</span><span class="nam">close</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t780" href="#t780">780</a></span><span class="t">    <span class="nam">output_path</span><span class="op">.</span><span class="nam">unlink</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t778" href="#t778">778</a></span><span class="t">        <span class="com"># ... and hidden by default so the group is collapsed</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t779" href="#t779">779</a></span><span class="t">        <span class="key">assert</span> <span class="nam">ws</span><span class="op">.</span><span class="nam">row_dimensions</span><span class="op">[</span><span class="nam">_row_of</span><span class="op">(</span><span class="nam">sub_name</span><span class="op">)</span><span class="op">]</span><span class="op">.</span><span class="nam">hidden</span> <span class="key">is</span> <span class="key">True</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t780" href="#t780">780</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t781" href="#t781">781</a></span><span class="t">    <span class="nam">wb</span><span class="op">.</span><span class="nam">close</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t782" href="#t782">782</a></span><span class="t">    <span class="nam">output_path</span><span class="op">.</span><span class="nam">unlink</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -869,7 +871,7 @@
             <a class="nav" href="z_c3a46e167fbadb0f_SubsetTemplateCreator_attribute_info_test_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-11-30 19:30 +0000
+            created at 2026-11-30 19:35 +0000
         </p>
     </div>
 </footer>
