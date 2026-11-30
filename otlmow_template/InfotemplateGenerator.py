@@ -492,6 +492,10 @@ class InfotemplateGenerator(TemplateGeneratorBase):
             return row
         visited = visited | {type_uri}
 
+        # Collapse this group by default: the parent (summary) row sits just above
+        # the first subattribute row. Works for nested groups too.
+        ws.row_dimensions[row - 1].collapsed = True
+
         light_blue_fill = PatternFill(
             fill_type="solid",
             start_color=self.LIGHT_BLUE_COLOR,
@@ -552,6 +556,10 @@ class InfotemplateGenerator(TemplateGeneratorBase):
         description = cls.definition
         
         ws = wb.create_sheet(title=object_name[:31])
+
+        # Place the outline summary (collapse control) above the detail rows so the
+        # parent attribute row is the toggle for its grouped subattributes.
+        ws.sheet_properties.outlinePr.summaryBelow = False
         
         # Fixed structure
         ws["A1"] = "BESCHRIJVING"

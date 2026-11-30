@@ -769,7 +769,10 @@ def test_assetid_is_complex_type_with_subattribute_lines():
             "The Dtc parent row should not be light blue"
 
     # Subattribute rows are grouped (Excel outline) under their parent attribute
+    assert ws.sheet_properties.outlinePr.summaryBelow is False
     assert ws.row_dimensions[asset_id_row].outlineLevel == 0
+    # ... and the group is collapsed by default
+    assert ws.row_dimensions[asset_id_row].collapsed is True
     for sub_name in ('asset-id.identificator', 'asset-id.toegekendDoor'):
         assert ws.row_dimensions[_row_of(sub_name)].outlineLevel == 1
 
