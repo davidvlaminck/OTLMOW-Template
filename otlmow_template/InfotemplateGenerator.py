@@ -101,6 +101,10 @@ class InfotemplateGenerator(TemplateGeneratorBase):
         Uses lists to preserve duplicates for heeftBetrokkene.
         Stores direction from database: Unspecified=<===>, Source -> Destination===>.
         Direction is reversed when storing from the doel perspective.
+        
+        A relation is shown as bidirectional (Unspecified / double arrow) when the same
+        relation type exists in both directions between the same two classes, i.e. there
+        is both an A -> B and a B -> A record of that type.
         """
         collector = collector if collector is not None else getattr(self, 'collector', None)
         relation_dict = {}
@@ -108,11 +112,9 @@ class InfotemplateGenerator(TemplateGeneratorBase):
         # Build a set of concrete class names for quick lookup
         concrete_class_names = {cls.name for cls in self._filter_concrete_classes_from(collector.classes)}
         
-        # Use a set to track unique relations for deduplication (except heeftBetrokkene)
-        seen_relations = set()
-        # Track identical source relation records to avoid duplicate heeftBetrokkene rows
+        # Collect unique source relation records (deduped by bron/doel/relatie/richting)
         seen_source_relations = set()
-        
+        unique_relations = []
         for relation in collector.relations:
             bron = relation.bron_uri.split("#")[-1].split("/")[-1]
             doel = relation.doel_uri.split("#")[-1].split("/")[-1]
@@ -124,28 +126,47 @@ class InfotemplateGenerator(TemplateGeneratorBase):
             if source_key in seen_source_relations:
                 continue
             seen_source_relations.add(source_key)
-            
-            # Only include relations where both bron and doel are concrete classes
+            unique_relations.append((bron, doel, relatie, richting))
+        
+        # Build a set of directed relation keys (bron, doel, relatie) for concrete classes,
+        # used to detect bidirectional relations (same type both ways).
+        directed_keys = set()
+        for bron, doel, relatie, _ in unique_relations:
             if bron in concrete_class_names and doel in concrete_class_names:
-                # Add relation from bron perspective (original direction)
-                if relatie.lower() == 'heeftbetrokkene':
-                    # For heeftBetrokkene, allow duplicates
-                    relation_dict.setdefault(bron, []).append((relatie, doel, richting))
-                else:
-                    rel_key = (bron, relatie, doel)
-                    if rel_key not in seen_relations:
-                        seen_relations.add(rel_key)
-                        relation_dict.setdefault(bron, []).append((relatie, doel, richting))
-                
-                # Also add from doel perspective (direction reversed if directed)
-                doel_richting = self._reverse_direction(richting)
-                if relatie.lower() == 'heeftbetrokkene':
+                directed_keys.add((bron, doel, relatie))
+        
+        # Use a set to track unique relations for deduplication (except heeftBetrokkene)
+        seen_relations = set()
+        
+        for bron, doel, relatie, richting in unique_relations:
+            # Only include relations where both bron and doel are concrete classes
+            if not (bron in concrete_class_names and doel in concrete_class_names):
+                continue
+            
+            # A relation is bidirectional when the same type also exists in the
+            # opposite direction between the same two classes.
+            is_bidirectional = (doel, bron, relatie) in directed_keys
+            effective_richting = 'Unspecified' if is_bidirectional else richting
+            
+            # Add relation from bron perspective (original direction)
+            if relatie.lower() == 'heeftbetrokkene':
+                # For heeftBetrokkene, allow duplicates
+                relation_dict.setdefault(bron, []).append((relatie, doel, effective_richting))
+            else:
+                rel_key = (bron, relatie, doel)
+                if rel_key not in seen_relations:
+                    seen_relations.add(rel_key)
+                    relation_dict.setdefault(bron, []).append((relatie, doel, effective_richting))
+            
+            # Also add from doel perspective (direction reversed if directed)
+            doel_richting = self._reverse_direction(effective_richting)
+            if relatie.lower() == 'heeftbetrokkene':
+                relation_dict.setdefault(doel, []).append((relatie, bron, doel_richting))
+            else:
+                rel_key = (doel, relatie, bron)
+                if rel_key not in seen_relations:
+                    seen_relations.add(rel_key)
                     relation_dict.setdefault(doel, []).append((relatie, bron, doel_richting))
-                else:
-                    rel_key = (doel, relatie, bron)
-                    if rel_key not in seen_relations:
-                        seen_relations.add(rel_key)
-                        relation_dict.setdefault(doel, []).append((relatie, bron, doel_richting))
         
         # Feature 2: Double the 'heeftBetrokkene' relations with specific role types
         for bron, relations in relation_dict.items():

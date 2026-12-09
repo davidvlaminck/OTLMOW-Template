@@ -315,6 +315,76 @@ def test_feature2_double_heeftbetrokkene_relatie_mock():
     assert hoortbij_count == 1, f"Expected 1 HoortBij, got {hoortbij_count}"
 
 
+def test_feature13_bidirectional_relation_shows_double_arrow():
+    """Test Feature: when the same relation type exists in both directions between
+    two classes, both sides show Unspecified (double arrow ⇔) instead of directed arrows."""
+    concrete_class_names = {'TestClass', 'SomeClass'}
+
+    class Rel:
+        def __init__(self, bron, doel, uri, richting):
+            self.bron_uri = bron
+            self.doel_uri = doel
+            self.objectUri = uri
+            self.richting = richting
+
+    class Cls:
+        def __init__(self, name, uri, abstract=0):
+            self.name = name
+            self.objectUri = uri
+            self.abstract = abstract
+
+    collector = type('C', (), {
+        'relations': [
+            Rel('https://x#TestClass', 'https://x#SomeClass', 'https://x#R', 'Source -> Destination'),
+            Rel('https://x#SomeClass', 'https://x#TestClass', 'https://x#R', 'Source -> Destination'),
+        ],
+        'classes': [Cls('TestClass', 'https://x#TestClass'), Cls('SomeClass', 'https://x#SomeClass')],
+    })()
+
+    generator = InfotemplateGenerator()
+    generator.collector = collector
+    relation_dict = generator._build_relation_dict(collector)
+
+    # Same relation type both ways => bidirectional on both sides
+    test_class_rels = relation_dict['TestClass']
+    some_class_rels = relation_dict['SomeClass']
+    assert test_class_rels == [('R', 'SomeClass', 'Unspecified')], test_class_rels
+    assert some_class_rels == [('R', 'TestClass', 'Unspecified')], some_class_rels
+
+
+def test_feature13_unidirectional_relation_stays_directed():
+    """Test Feature: when the same relation type only exists in one direction,
+    the direction is kept (⇒ on bron side, ⇐ on doel side)."""
+    concrete_class_names = {'TestClass', 'SomeClass'}
+
+    class Rel:
+        def __init__(self, bron, doel, uri, richting):
+            self.bron_uri = bron
+            self.doel_uri = doel
+            self.objectUri = uri
+            self.richting = richting
+
+    class Cls:
+        def __init__(self, name, uri, abstract=0):
+            self.name = name
+            self.objectUri = uri
+            self.abstract = abstract
+
+    collector = type('C', (), {
+        'relations': [
+            Rel('https://x#TestClass', 'https://x#SomeClass', 'https://x#R', 'Source -> Destination'),
+        ],
+        'classes': [Cls('TestClass', 'https://x#TestClass'), Cls('SomeClass', 'https://x#SomeClass')],
+    })()
+
+    generator = InfotemplateGenerator()
+    generator.collector = collector
+    relation_dict = generator._build_relation_dict(collector)
+
+    assert relation_dict['TestClass'] == [('R', 'SomeClass', 'Source -> Destination')]
+    assert relation_dict['SomeClass'] == [('R', 'TestClass', 'Destination -> Source')]
+
+
 def test_feature3_generic_attributes_light_green():
     """Test Feature 3: Generic attributes get light green background color."""
     from openpyxl.styles import PatternFill
