@@ -922,7 +922,7 @@ wheels = [
 
 [[package]]
 name = "otlmow-template"
-version = "1.13"
+version = "1.14"
 source = { editable = "." }
 dependencies = [
     { name = "otlmow-converter" },
