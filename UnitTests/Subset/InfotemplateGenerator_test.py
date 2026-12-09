@@ -315,6 +315,38 @@ def test_feature2_double_heeftbetrokkene_relatie_mock():
     assert hoortbij_count == 1, f"Expected 1 HoortBij, got {hoortbij_count}"
 
 
+def test_feature14_richting_column_has_dropdown():
+    """Test Feature: Richting column (E) on relation rows has a data validation
+    dropdown offering the 3 arrows ⇒, ⇐, ⇔."""
+    subset_path = current_dir / 'simpele_vergelijkings_subset.db'
+    output_path = current_dir / 'test_feature14_output.xlsx'
+
+    generator = InfotemplateGenerator()
+    generator.generate_infotemplate_from_subset(
+        subset_path=subset_path,
+        template_file_path=output_path,
+        model_directory=model_directory_path
+    )
+
+    wb = openpyxl.load_workbook(output_path)
+
+    for sheet_name in wb.sheetnames:
+        ws = wb[sheet_name]
+        # Find a relation row with data (column A has a value) to check the DV
+        found_dv_cell = False
+        for data_validation in ws.data_validations.dataValidation:
+            if str(data_validation.sqref).startswith('E'):
+                assert data_validation.type == 'list', \
+                    f"Sheet {sheet_name}: Richting DV type should be list, got {data_validation.type}"
+                assert '⇒' in data_validation.formula1 and '⇐' in data_validation.formula1 and '⇔' in data_validation.formula1, \
+                    f"Sheet {sheet_name}: Richting DV should contain all 3 arrows, got {data_validation.formula1}"
+                found_dv_cell = True
+        assert found_dv_cell, f"Sheet {sheet_name}: No Richting data validation found"
+
+    wb.close()
+    output_path.unlink()
+
+
 def test_feature13_bidirectional_relation_shows_double_arrow():
     """Test Feature: when the same relation type exists in both directions between
     two classes, both sides show Unspecified (double arrow ⇔) instead of directed arrows."""

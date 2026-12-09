@@ -494,6 +494,16 @@ class InfotemplateGenerator(TemplateGeneratorBase):
         # Apply to relation rows (column B) - "Verplicht ja/nee"
         for row in range(rel_start_row, rel_end_row + 1):
             dv_verplicht.add(ws.cell(row=row, column=2))
+
+        # Data validation for "Richting" column (E) - relation rows only
+        # Offer the 3 possible direction arrows as a choice list
+        dv_richting = DataValidation(
+            type="list", formula1='"⇒,⇐,⇔"', allow_blank=True)
+        dv_richting.error = "Selecteer een richting: ⇒, ⇐ of ⇔"
+        dv_richting.errorTitle = "Ongeldige richting"
+        ws.add_data_validation(dv_richting)
+        for row in range(rel_start_row, rel_end_row + 1):
+            dv_richting.add(ws.cell(row=row, column=5))
     
     def _write_subattribute_rows(self, ws: Worksheet, row: int, type_uri: str, parent_display: str,
                                  collector, light_green_fill, cls, visited: set[str], level: int = 1) -> int:
