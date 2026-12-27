@@ -4,6 +4,7 @@ import contextlib
 import csv
 import logging
 from asyncio import sleep
+from bisect import bisect_left
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed, ALL_COMPLETED
 from pathlib import Path
@@ -52,9 +53,10 @@ class AanlevertemplateGenerator(TemplateGeneratorBase):
     
     green_fill = PatternFill(start_color="90EE90", fill_type="solid")
     
-    def __init__(self):
+    def __init__(self, *, waarde_shortcut: bool = True):
         super().__init__()
         self.relation_dict = {}
+        self.waarde_shortcut = waarde_shortcut
     
     @classmethod
     def filters_classes_by_subset(cls, collector: OSLOCollector,
@@ -287,6 +289,39 @@ class AanlevertemplateGenerator(TemplateGeneratorBase):
                                dummy_data_rows=dummy_data_rows, instances=instances, add_deprecated=add_deprecated,
                                file_path=file_path)
     
+    def _union_headers(self, obj, prefix='', in_union=False):
+        """Follow populated subset fields, then enumerate all writable alternatives of each union."""
+        in_union = in_union or getattr(obj, '_is_union_waarden_object', False)
+        for attr in obj:
+            if attr.readonly or (not in_union and (attr.waarde is None or attr.waarde == [])):
+                continue
+            name = prefix + attr.naam
+            repeated = attr.kardinaliteit_max != '1'
+            if repeated:
+                if '[]' in prefix:  # Dotnotation does not support nested lists.
+                    continue
+                name += '[]'
+            if attr.field.waardeObject is None or (self.waarde_shortcut and attr.field.waarde_shortcut_applicable):
+                if in_union:
+                    yield name
+                continue
+            # Inspect a fresh value object without changing the selected alternative in the example.
+            value = attr.field.waardeObject() if in_union else attr.waarde
+            if isinstance(value, list):
+                value = value[0]
+            yield from self._union_headers(value, name + '.', in_union)
+
+    def _missing_union_columns(self, instances, headers):
+        """Insert from right to left to keep existing column positions valid."""
+        by_type = {obj.typeURI: obj for obj in instances}
+        missing = {name for obj in by_type.values() for name in self._union_headers(obj)}.difference(headers)
+        for name in sorted(missing, reverse=True):
+            # Only extend groups exported by the converter, preserving its leading identifier columns.
+            prefix = name.partition('.')[0] + '.'
+            group = [i for i, header in enumerate(headers) if header and header.startswith(prefix)]
+            if group:
+                yield bisect_left(headers, name, group[0], group[-1] + 1), name
+
     def alter_csv_file(self, add_attribute_info: bool, instances: [OTLObject], add_deprecated: bool, file_path: Path,
                        dummy_data_rows: int):
         collected_attribute_info_row = []
@@ -298,6 +333,11 @@ class AanlevertemplateGenerator(TemplateGeneratorBase):
             csv_reader = csv.reader(file, delimiter=';', quotechar=quote_char)
             header_row = next(csv_reader)
             csv_data = list(csv_reader)
+
+        for index, name in self._missing_union_columns(instances, header_row):
+            header_row.insert(index, name)
+            for row in csv_data:
+                row.insert(index, '')
         
         for index, header in enumerate(header_row):
             if header is None or header == '':
@@ -373,6 +413,10 @@ class AanlevertemplateGenerator(TemplateGeneratorBase):
         collected_attribute_info = []
         deprecated_attributes_row = []
         
+        headers = [cell.value for cell in sheet[1]]
+        for index, name in self._missing_union_columns([instance], headers):
+            sheet.insert_cols(index + 1)
+            sheet.cell(row=1, column=index + 1, value=name)
         header_row = next(sheet.iter_rows(min_row=1, max_row=1))
         
         first_data_row = 2
