@@ -74,8 +74,12 @@ def test_subset_with_AllCasesTestClass_0_records_relations():
                                'testStringField', 'testStringFieldMetKard[]', 'testTimeField', 'theoretischeLevensduur',
                                'toestand']
 
-    assert union_headers[0].startswith('testUnionType.')
-    assert union_headers[1].startswith('testUnionTypeMetKard[].')
+    assert union_headers == [
+        'testUnionType.unionKwantWrd',
+        'testUnionType.unionString',
+        'testUnionTypeMetKard[].unionKwantWrd',
+        'testUnionTypeMetKard[].unionString',
+    ]
 
     gc.collect()
 

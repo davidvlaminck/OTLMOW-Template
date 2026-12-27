@@ -24,7 +24,10 @@ class SubsetTemplateCreator:
     _generator: AanlevertemplateGenerator = None
     
     @classmethod
-    def _get_generator(cls) -> AanlevertemplateGenerator:
+    def _get_generator(cls, *, waarde_shortcut: bool = True) -> AanlevertemplateGenerator:
+        # Don't change the shared generator's notation for other (possibly async) exports.
+        if not waarde_shortcut:
+            return AanlevertemplateGenerator(waarde_shortcut=False)
         if cls._generator is None:
             cls._generator = AanlevertemplateGenerator()
         return cls._generator
@@ -52,7 +55,7 @@ class SubsetTemplateCreator:
         Generate a template from a subset file, async version.
         Await this function!
         """
-        generator = cls._get_generator()
+        generator = cls._get_generator(waarde_shortcut=kwargs.get('waarde_shortcut', True))
         
         objects = await generator.generate_objects_for_template_async(
             subset_path=subset_path, ignore_relations=ignore_relations, class_uris_filter=class_uris_filter,
@@ -97,7 +100,7 @@ class SubsetTemplateCreator:
         """
          Generate a template from a subset file.
         """
-        generator = cls._get_generator()
+        generator = cls._get_generator(waarde_shortcut=kwargs.get('waarde_shortcut', True))
         
         objects = generator.generate_objects_for_template(
             subset_path=subset_path, ignore_relations=ignore_relations, class_uris_filter=class_uris_filter,

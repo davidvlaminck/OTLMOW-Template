@@ -1,13 +1,72 @@
+import csv
 import gc
 from pathlib import Path
 
 import openpyxl
 import pytest
 
+from otlmow_template.AanlevertemplateGenerator import AanlevertemplateGenerator
 from otlmow_template.SubsetTemplateCreator import SubsetTemplateCreator
 
 current_dir = Path(__file__).parent
 model_directory_path = Path(__file__).parent.parent / 'TestModel'
+union_columns = [
+    'testUnionType.unionKwantWrd',
+    'testUnionType.unionString',
+    'testUnionTypeMetKard[].unionKwantWrd',
+    'testUnionTypeMetKard[].unionString',
+]
+
+
+@pytest.mark.parametrize('dummy_rows,waarde_shortcut', [(0, True), (1, True), (10, True), (1, False)])
+@pytest.mark.parametrize('extension', ['xlsx', 'csv'])
+def test_union_columns_do_not_depend_on_example_values(tmp_path, dummy_rows, waarde_shortcut, extension, monkeypatch):
+    generated = {}
+    generate = AanlevertemplateGenerator.generate_objects_for_template
+
+    def capture_examples(self, **kwargs):
+        objects = generate(self, **kwargs)
+        for obj in objects:
+            if obj.typeURI.endswith('#AllCasesTestClass'):
+                generated[obj.assetId.identificator] = obj
+        return objects
+
+    monkeypatch.setattr(AanlevertemplateGenerator, 'generate_objects_for_template', capture_examples)
+    path = tmp_path / f'template.{extension}'
+    SubsetTemplateCreator.generate_template_from_subset(
+        subset_path=current_dir / 'OTL_AllCasesTestClass.db',
+        template_file_path=path,
+        model_directory=model_directory_path,
+        dummy_data_rows=dummy_rows,
+        waarde_shortcut=waarde_shortcut,
+    )
+    if extension == 'xlsx':
+        book = openpyxl.load_workbook(path, read_only=True)
+        try:
+            rows = [row for row in book['onderdeel#AllCasesTestClass'].values if any(row)]
+        finally:
+            book.close()
+    else:
+        with (tmp_path / 'template_onderdeel_AllCasesTestClass.csv').open(encoding='utf-8', newline='') as file:
+            rows = list(csv.reader(file, delimiter=';'))
+
+    headers, *examples = rows
+    expected = union_columns if waarde_shortcut else [
+        name + '.waarde' if name.endswith('unionKwantWrd') else name for name in union_columns
+    ]
+    assert [name for name in headers if name.startswith('testUnionType')] == expected
+    assert len(examples) == dummy_rows
+    for row in examples:
+        assert len(row) == len(headers)
+        obj = generated.pop(row[headers.index('assetId.identificator')])
+        for union, pair in ((obj.testUnionType, expected[:2]), (obj.testUnionTypeMetKard[0], expected[2:])):
+            number, text = (row[headers.index(name)] for name in pair)
+            if union.unionString is not None:
+                assert text == union.unionString
+                assert number in (None, '')
+            else:
+                assert float(number) == pytest.approx(union.unionKwantWrd.waarde)
+                assert text in (None, '')
 
 
 def test_subset_with_AllCasesTestClass_excel_generic():
@@ -54,8 +113,7 @@ def test_subset_with_AllCasesTestClass_excel_generic():
         'testKeuzelijstMetKard[]', 'testKwantWrd', 'testKwantWrdMetKard[]',
         'testStringField', 'testStringFieldMetKard[]', 'testTimeField', 'theoretischeLevensduur', 'toestand']
 
-    assert union_headers[0].startswith('testUnionType.')
-    assert union_headers[1].startswith('testUnionTypeMetKard[].')
+    assert union_headers == union_columns
 
     gc.collect()
 
@@ -111,8 +169,7 @@ async def test_subset_with_AllCasesTestClass_excel_generic_async():
                                'testStringField', 'testStringFieldMetKard[]', 'testTimeField', 'theoretischeLevensduur',
                                'toestand']
 
-    assert union_headers[0].startswith('testUnionType.')
-    assert union_headers[1].startswith('testUnionTypeMetKard[].')
+    assert union_headers == union_columns
 
     gc.collect()
 
@@ -164,8 +221,7 @@ def test_subset_with_AllCasesTestClass_generic_csv():
                                'testStringField', 'testStringFieldMetKard[]', 'testTimeField', 'theoretischeLevensduur',
                                'toestand\n']
 
-    assert union_headers[0].startswith('testUnionType.')
-    assert union_headers[1].startswith('testUnionTypeMetKard[].')
+    assert union_headers == union_columns
 
     csv_allcases_path.unlink()
     csv_another_path.unlink()
@@ -220,8 +276,7 @@ async def test_subset_with_AllCasesTestClass_generic_csv_async():
                                'testStringField', 'testStringFieldMetKard[]', 'testTimeField', 'theoretischeLevensduur',
                                'toestand\n']
 
-    assert union_headers[0].startswith('testUnionType.')
-    assert union_headers[1].startswith('testUnionTypeMetKard[].')
+    assert union_headers == union_columns
 
     csv_allcases_path.unlink()
     csv_another_path.unlink()
