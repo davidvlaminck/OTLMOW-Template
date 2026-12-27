@@ -5,6 +5,7 @@ from pathlib import Path
 import openpyxl
 import pytest
 
+from otlmow_template.AanlevertemplateGenerator import AanlevertemplateGenerator
 from otlmow_template.SubsetTemplateCreator import SubsetTemplateCreator
 
 current_dir = Path(__file__).parent
@@ -19,7 +20,18 @@ union_columns = [
 
 @pytest.mark.parametrize('dummy_rows,waarde_shortcut', [(0, True), (1, True), (10, True), (1, False)])
 @pytest.mark.parametrize('extension', ['xlsx', 'csv'])
-def test_union_columns_do_not_depend_on_example_values(tmp_path, dummy_rows, waarde_shortcut, extension):
+def test_union_columns_do_not_depend_on_example_values(tmp_path, dummy_rows, waarde_shortcut, extension, monkeypatch):
+    generated = {}
+    generate = AanlevertemplateGenerator.generate_objects_for_template
+
+    def capture_examples(self, **kwargs):
+        objects = generate(self, **kwargs)
+        for obj in objects:
+            if obj.typeURI.endswith('#AllCasesTestClass'):
+                generated[obj.assetId.identificator] = obj
+        return objects
+
+    monkeypatch.setattr(AanlevertemplateGenerator, 'generate_objects_for_template', capture_examples)
     path = tmp_path / f'template.{extension}'
     SubsetTemplateCreator.generate_template_from_subset(
         subset_path=current_dir / 'OTL_AllCasesTestClass.db',
@@ -46,8 +58,15 @@ def test_union_columns_do_not_depend_on_example_values(tmp_path, dummy_rows, waa
     assert len(examples) == dummy_rows
     for row in examples:
         assert len(row) == len(headers)
-        for pair in (expected[:2], expected[2:]):
-            assert sum(row[headers.index(name)] not in (None, '') for name in pair) == 1
+        obj = generated.pop(row[headers.index('assetId.identificator')])
+        for union, pair in ((obj.testUnionType, expected[:2]), (obj.testUnionTypeMetKard[0], expected[2:])):
+            number, text = (row[headers.index(name)] for name in pair)
+            if union.unionString is not None:
+                assert text == union.unionString
+                assert number in (None, '')
+            else:
+                assert float(number) == pytest.approx(union.unionKwantWrd.waarde)
+                assert text in (None, '')
 
 
 def test_subset_with_AllCasesTestClass_excel_generic():
