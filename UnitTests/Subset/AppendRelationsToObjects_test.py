@@ -60,6 +60,21 @@ def test_missing_target_leaves_objects_unchanged():
     assert objects == [arm]
 
 
+def test_shorter_target_list_keeps_only_complete_pairs():
+    first, second = Slagboomarm(), Slagboomarm()
+    first.assetId.identificator = 'first'
+    second.assetId.identificator = 'second'
+    barrier = Slagboom()
+    barrier.assetId.identificator = 'barrier'
+    objects = [first, second, barrier]
+
+    _append(objects, 'voorbeeld-slagboom.db', Slagboomarm)
+
+    (relation,) = objects[3:]
+    assert relation.bronAssetId.identificator == 'first'
+    assert relation.doelAssetId.identificator == 'barrier'
+
+
 def test_heeft_betrokkene_sets_agent_and_role():
     cabinet = Wegkantkast()
     cabinet.assetId.identificator = 'cabinet'
