@@ -562,10 +562,9 @@ class AanlevertemplateGenerator(TemplateGeneratorBase):
             for relation in collector.find_all_concrete_relations(objectUri=class_uri):
                 if class_uri != relation.bron_uri:
                     continue
-                for i, bron_instance in enumerate(class_dict[relation.bron_uri]):
-                    if relation.doel_uri not in class_dict:
-                        continue
-                    doel_instance = class_dict[relation.doel_uri][i]
+                sources = class_dict.get(relation.bron_uri, ())
+                targets = class_dict.get(relation.doel_uri, ())
+                for bron_instance, doel_instance in zip(sources, targets):
                     if relation.objectUri == 'https://wegenenverkeer.data.vlaanderen.be/ns/onderdeel#HeeftBetrokkene':
                         relation_instance = create_betrokkenerelation(rol='toezichter', source=bron_instance,
                                                                     target=doel_instance, model_directory=model_directory)
